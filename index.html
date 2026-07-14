@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat en Tiempo Real</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #e5ddd5; /* Color clásico de fondo de chat */
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        .container {
+            background: white;
+            width: 100%;
+            max-width: 450px;
+            height: 90vh;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        /* Pantalla de Registro */
+        #pantalla-registro {
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 100%;
+            box-sizing: border-box;
+        }
+        /* Pantalla de Chat (oculta al inicio) */
+        #pantalla-chat {
+            display: none; /* Se activa con JS */
+            flex-direction: column;
+            height: 100%;
+        }
+        h2 {
+            margin-top: 0;
+            color: #075e54;
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            box-sizing: border-box;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+        }
+        button {
+            background-color: #128c7e;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #075e54;
+        }
+        /* Área de mensajes */
+        #historial-mensajes {
+            flex-grow: 1;
+            padding: 15px;
+            overflow-y: auto;
+            background-color: #efeae2;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        /* Burbujas de mensajes */
+        .msg {
+            max-width: 75%;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 15px;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+        .msg-sistema {
+            align-self: center;
+            background-color: rgba(0,0,0,0.05);
+            color: #555;
+            font-size: 12px;
+            font-style: italic;
+            border-radius: 4px;
+        }
+        .msg-otro {
+            align-self: flex-start;
+            background-color: white;
+            border-top-left-radius: 0;
+        }
+        .msg-propio {
+            align-self: flex-end;
+            background-color: #d9fdd3; /* Verde estilo WhatsApp */
+            border-top-right-radius: 0;
+        }
+        .nombre-usuario {
+            font-weight: bold;
+            font-size: 12px;
+            color: #35a072;
+            margin-bottom: 2px;
+        }
+        /* Formulario para escribir mensaje */
+        #chat-form {
+            display: flex;
+            padding: 10px;
+            background: #f0f0f0;
+            border-top: 1px solid #ddd;
+        }
+        #chat-form input {
+            flex-grow: 1;
+            margin: 0 10px 0 0;
+        }
+        #chat-form button {
+            width: auto;
+            margin: 0;
+            padding: 10px 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <!-- PANTALLA 1: REGISTRO -->
+        <div id="pantalla-registro">
+            <h2>Únete al Chat</h2>
+            <p>Ingresa tu nombre para comenzar a conversar en tiempo real.</p>
+            <form id="registro-form">
+                <input type="text" id="nombre" placeholder="Tu Nombre o Nickname" required autocomplete="off">
+                <button type="submit">Entrar a la sala</button>
+            </form>
+        </div>
+
+        <!-- PANTALLA 2: CHAT (Oculta por defecto) -->
+        <div id="pantalla-chat">
+            <div style="background: #075e54; color: white; padding: 15px; font-weight: bold;">
+                Sala de Chat Global 💬
+            </div>
+            
+            <div id="historial-mensajes">
+                <!-- Los mensajes irán apareciendo aquí dinámicamente -->
+            </div>
+
+            <form id="chat-form">
+                <input type="text" id="mensaje-input" placeholder="Escribe un mensaje..." required autocomplete="off">
+                <button type="submit">Enviar</button>
+            </form>
+        </div>
+
+    </div>
+
+    <!-- Librería Socket.io -->
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        
+        // Elementos HTML
+        const pantallaRegistro = document.getElementById('pantalla-registro');
+        const pantallaChat = document.getElementById('pantalla-chat');
+        const registroForm = document.getElementById('registro-form');
+        const chatForm = document.getElementById('chat-form');
+        const mensajeInput = document.getElementById('mensaje-input');
+        const historial = document.getElementById('historial-mensajes');
+
+        let miNombre = "";
+
+        // 1. AL REGISTRARSE
+        registroForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            miNombre = document.getElementById('nombre').value.trim();
+            
+            if (miNombre) {
+                // Enviar registro al servidor
+                socket.emit('usuario_registrado', { nombre: miNombre });
+
+                // Cambiar de pantalla en la interfaz
+                pantallaRegistro.style.display = 'none';
+                pantallaChat.style.display = 'flex';
+                
+                // Enfocar el input de texto automáticamente
+                mensajeInput.focus();
+            }
+        });
+
+        // 2. ENVIAR MENSAJE
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const mensaje = mensajeInput.value.trim();
+            if (mensaje) {
+                // Enviar mensaje al servidor
+                socket.emit('enviar_mensaje', mensaje);
+                mensajeInput.value = ''; // Limpiar el input
+            }
+        });
+
+        // 3. RECIBIR MENSAJES DEL SERVIDOR
+        socket.on('recibir_mensaje', (datos) => {
+            const esMio = datos.usuario === miNombre;
+            
+            const divMsg = document.createElement('div');
+            divMsg.classList.add('msg', esMio ? 'msg-propio' : 'msg-otro');
+
+            if (!esMio) {
+                // Si es de otro, mostramos su nombre arriba
+                divMsg.innerHTML = `<div class="nombre-usuario">${datos.usuario}</div>`;
+            }
+            
+            divMsg.innerHTML += `<div>${datos.texto}</div>`;
+            historial.appendChild(divMsg);
+            
+            // Auto-scroll hacia abajo para ver el último mensaje
+            historial.scrollTop = historial.scrollHeight;
+        });
+
+        // 4. RECIBIR NOTIFICACIONES DE SISTEMA (Registro de nuevos usuarios)
+        socket.on('notificar_registro', (datos) => {
+            const divNotif = document.createElement('div');
+            divNotif.classList.add('msg', 'msg-sistema');
+            divNotif.innerText = `👋 ${datos.nombre} se ha unido al chat`;
+            historial.appendChild(divNotif);
+            historial.scrollTop = historial.scrollHeight;
+        });
+
+        // 5. NOTIFICAR CUANDO ALGUIEN SALE
+        socket.on('usuario_desconectado', (datos) => {
+            const divNotif = document.createElement('div');
+            divNotif.classList.add('msg', 'msg-sistema');
+            divNotif.innerText = `🚶 ${datos.nombre} ha salido del chat`;
+            historial.appendChild(divNotif);
+            historial.scrollTop = historial.scrollHeight;
+        });
+    </script>
+</body>
+</html>
